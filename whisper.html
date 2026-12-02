@@ -104,7 +104,7 @@ $('#goB').onclick = async () => {
   if (resumed && Date.now() - +resumed < SESSION_MS) t0 = +resumed;
   else {
     if (sessions() >= PER_DAY) { ended = true; await say('full'); return; }
-    LS.s('nzs', JSON.stringify({ d: today, n: sessions() + 1 })); t0 = Date.now(); sessionStorage.setItem('nzt', t0); hist = []; saveH();
+    LS.s('nzs', JSON.stringify({ d: today, n: sessions() + 1 })); t0 = Date.now(); sessionStorage.setItem('nzt', t0); hist = []; saveH(); momIdx = -1; momSent = 0; momSave();
   }
   const first = !LS.g('nzrule');
   let key = MODE === 'help' ? 'help' : MODE === 'night' ? 'night' : ['hi1', 'hi2', 'hi3'][Math.floor(Math.random() * 3)];
@@ -154,11 +154,11 @@ async function recStop(e) {
     think(false);
     if (j.full) { ended = true; await say('full'); return; }
     if (j.again) { await say('again'); }
-    else if (j.audio) { hist.push({ r: 'k', t: j.said }, { r: 'p', t: j.reply }); saveH(); bubble(j.reply); await play(j.audio); }
+    else if (j.audio) { hist.push({ r: 'k', t: j.said }, { r: 'p', t: j.reply }); saveH(); momCheck(j.said); bubble(j.reply); await play(j.audio); momAuto(); }
     else { bubble('哎呀，我卡住了一下，再说一次好吗？'); }
   } catch (err) { think(false); bubble('网络好像不太好，再试一次吧。'); }
   busy = false;
-  if (Date.now() - t0 > SESSION_MS) { ended = true; await say('bye'); $('#hint').textContent = '点左上角 🏠 回乐园'; return; }
+  if (Date.now() - t0 > SESSION_MS) { ended = true; momFlush(); await say('bye'); $('#hint').textContent = '点左上角 🏠 回乐园'; return; }
   setTalk(true);
 }
 const T = $('#talk');
@@ -167,10 +167,27 @@ T.addEventListener('touchstart', e => e.preventDefault(), { passive: false });
 T.addEventListener('pointerdown', recStart); T.addEventListener('pointerup', recStop); T.addEventListener('pointercancel', recStop); T.addEventListener('pointerleave', recStop);
 
 // ===== 送给妈妈 =====
+// 自动：她说到“给妈妈/告诉妈妈/纸条/悄悄话”之类，就从那里开始把原话存给妈妈（不用她记得点按钮）
+const MOMRE = /^\s*(亲爱的)?(妈妈|妈咪)[，,！!。\s]|tell (my )?(mom|mommy|mum|mummy|mama)|(for|to) (my )?(mom|mommy|mum|mummy)\b|(妈妈|妈咪).{0,4}(我爱你|爱你|谢谢|对不起|晚安|想你|我想你)|纸条|留言|悄悄话|(妈妈|妈咪|mommy|mummy|mom|mama).{0,15}(说|讲|告诉|留|送|写|信|听|看)|(告诉|留给|送给|写给|说给|给|跟|对)(我的)?(妈妈|妈咪|mom|mommy|mama)/i;
+let momIdx = -1, momSent = 0;
+try { const o = JSON.parse(sessionStorage.getItem('nzmom') || '{}'); if (o.t) { momIdx = o.i ?? -1; momSent = o.s || 0; } } catch (e) {}
+const momSave = () => { try { sessionStorage.setItem('nzmom', JSON.stringify({ t: 1, i: momIdx, s: momSent })) } catch (e) {} };
+function momCheck(t) { if (momIdx < 0 && MOMRE.test(String(t || ''))) { momIdx = Math.max(0, hist.length - 2); momSave(); } }
+function momFlush() {
+  if (momIdx < 0 || !K) return; const from = Math.max(momIdx, momSent), lines = hist.slice(from);
+  if (!lines.some(h => h.r === 'k' && h.t)) return;
+  momSent = hist.length; momSave();
+  try { fetch(W + '/gift?p=' + encodeURIComponent(PET), { method: 'POST', keepalive: true, headers: { 'X-K': K, 'Content-Type': 'application/json' }, body: JSON.stringify({ voice: VOICE, lines }) }).catch(() => {}); } catch (e) {}
+}
+// 触发后再聊两轮（她把要说的话说完）就自动存一次；之后又说了新的也会补存
+function momAuto() { if (momIdx >= 0 && hist.length - Math.max(momIdx, momSent) >= 6) momFlush(); }
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') momFlush(); });
+window.addEventListener('pagehide', momFlush);
+$('#home').addEventListener('click', momFlush);
 $('#gift').onclick = async () => {
   if (!AC || busy) return; const lines = hist.filter(h => h.r === 'k');
   if (!lines.length) { bubble('先跟我说说话，再送给妈妈哦。'); return; }
-  busy = true; try { await api('/gift', { lines: hist }); await say('gift'); } catch (e) {} busy = false;
+  busy = true; try { await api('/gift', { lines: hist }); momSent = hist.length; momSave(); await say('gift'); } catch (e) {} busy = false;
 };
 
 // ===== 画心情 =====
