@@ -12,6 +12,7 @@ body{font:20px/1.5 -apple-system,"PingFang SC",sans-serif;color:#fff;background:
 .moon{position:fixed;top:12vh;right:9vw;width:70px;height:70px;border-radius:50%;box-shadow:-14px 8px 0 0 #ffe9a8;transform:rotate(-20deg);filter:drop-shadow(0 0 14px #ffe9a888)}
 #top{position:fixed;top:0;left:0;right:0;display:flex;gap:12px;padding:14px 16px;z-index:5}
 #top button,#top a{border:0;font:inherit;font-size:18px;font-weight:700;color:#3a2d5c;background:#fff6dc;border-radius:18px;padding:8px 16px;box-shadow:0 4px 0 #d8c48f;text-decoration:none}
+#top button.want{background:#ffd1dc;animation:wp .8s ease-in-out infinite alternate}@keyframes wp{to{transform:scale(1.08)}}
 #top .sp{flex:1}
 #hollow{position:fixed;left:50%;top:11vh;transform:translateX(-50%);width:min(66vw,420px);height:min(42vh,400px);border-radius:48% 48% 18% 18%/60% 60% 14% 14%;
  background:radial-gradient(ellipse at 50% 70%,#ffd98a55 0,#7a4b2a 55%,#5a3418 100%);box-shadow:inset 0 10px 40px #2a1508,0 0 0 18px #8a5a32,0 0 0 26px #6b4122,0 0 60px 30px #ffcf7a33}
@@ -60,7 +61,7 @@ const LS = { g: k => { try { return localStorage.getItem(k) } catch (e) { return
 if (Q.get('k')) LS.s('nzk', Q.get('k')); if (Q.get('w')) LS.s('nzw', Q.get('w'));
 const K = LS.g('nzk') || '', W = (LS.g('nzw') || 'https://nizi-shudong.daijiali777.workers.dev').replace(/\/$/, '');
 const VOICE = Q.get('v') || '', PET = Q.get('p') || '小鸭', MODE = Q.get('m') || '', BACK = Q.get('back') || 'https://claude.ai/artifact/8UDwLddhgjRX2MoNaDLbMA';
-const SESSION_MS = 5 * 60 * 1000, PER_DAY = 2;
+const SESSION_MS = 30 * 60 * 1000; // 不限时：只用来判断是不是同一次聊天（30 分钟没动静算新的一次）
 $('#home').href = BACK;
 // 宠物形象：由小程序通过 #s= 传入
 try { const h = new URLSearchParams(location.hash.slice(1)).get('s'); if (h) { const svg = decodeURIComponent(escape(atob(h))); LS.s('nzsvg', svg); } } catch (e) {}
@@ -101,9 +102,8 @@ $('#goB').onclick = async () => {
   $('#go').style.display = 'none';
   if (!K) { bubble('还没有设置好哦，请爸爸妈妈帮忙。'); return; }
   const resumed = sessionStorage.getItem('nzt');
-  if (resumed && Date.now() - +resumed < SESSION_MS) t0 = +resumed;
+  if (resumed && Date.now() - +resumed < SESSION_MS) { t0 = +resumed; sessionStorage.setItem('nzt', Date.now()); }
   else {
-    if (sessions() >= PER_DAY) { ended = true; await say('full'); return; }
     LS.s('nzs', JSON.stringify({ d: today, n: sessions() + 1 })); t0 = Date.now(); sessionStorage.setItem('nzt', t0); hist = []; saveH(); momIdx = -1; momSent = 0; momSave();
   }
   const first = !LS.g('nzrule');
@@ -152,13 +152,14 @@ async function recStop(e) {
   try {
     const j = await api('/chat', { audio: wav, hist, mode: MODE });
     think(false);
-    if (j.full) { ended = true; await say('full'); return; }
+    if (j.full) { ended = true; momFlush(); busy = false; await say('full'); return; }
     if (j.again) { await say('again'); }
     else if (j.audio) { hist.push({ r: 'k', t: j.said }, { r: 'p', t: j.reply }); saveH(); momCheck(j.said); bubble(j.reply); await play(j.audio); momAuto(); }
     else { bubble('哎呀，我卡住了一下，再说一次好吗？'); }
   } catch (err) { think(false); bubble('网络好像不太好，再试一次吧。'); }
   busy = false;
-  if (Date.now() - t0 > SESSION_MS) { ended = true; momFlush(); await say('bye'); $('#hint').textContent = '点左上角 🏠 回乐园'; return; }
+  try { sessionStorage.setItem('nzt', Date.now()); } catch (e) {}
+  if (giftWant) { giftWant = false; $('#gift').classList.remove('want'); await doGift(); }
   setTalk(true);
 }
 const T = $('#talk');
@@ -184,11 +185,12 @@ function momAuto() { if (momIdx >= 0 && hist.length - Math.max(momIdx, momSent) 
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') momFlush(); });
 window.addEventListener('pagehide', momFlush);
 $('#home').addEventListener('click', momFlush);
-$('#gift').onclick = async () => {
-  if (!AC || busy) return; const lines = hist.filter(h => h.r === 'k');
+let giftWant = false;
+async function doGift() { const lines = hist.filter(h => h.r === 'k');
   if (!lines.length) { bubble('先跟我说说话，再送给妈妈哦。'); return; }
-  busy = true; try { await api('/gift', { lines: hist }); momSent = hist.length; momSave(); await say('gift'); } catch (e) {} busy = false;
-};
+  busy = true; try { await api('/gift', { lines: hist }); momSent = hist.length; momSave(); await say('gift'); } catch (e) { bubble('网络好像不太好，再点一次💌试试。'); } busy = false; }
+// 正在说话/思考时点了也不丢：先记下来，说完马上送
+$('#gift').onclick = async () => { if (!AC) return; if (busy) { giftWant = true; $('#gift').classList.add('want'); return; } $('#gift').classList.remove('want'); await doGift(); if (!ended) setTalk(true); };
 
 // ===== 画心情 =====
 const COLS = ['#ff4f6d', '#ff9f43', '#ffd93d', '#6bcB77', '#4d96ff', '#9b5de5', '#8d6e63', '#3a2d5c', '#ffb3c7'];
