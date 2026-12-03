@@ -180,15 +180,15 @@ function momFlush() {
   momSent = hist.length; momSave();
   try { fetch(W + '/gift?p=' + encodeURIComponent(PET), { method: 'POST', keepalive: true, headers: { 'X-K': K, 'Content-Type': 'application/json' }, body: JSON.stringify({ voice: VOICE, lines }) }).catch(() => {}); } catch (e) {}
 }
-// 触发后再聊两轮（她把要说的话说完）就自动存一次；之后又说了新的也会补存
-function momAuto() { if (momIdx >= 0 && hist.length - Math.max(momIdx, momSent) >= 6) momFlush(); }
+// 说到要给妈妈的话以后，每说一句就马上存一次（iPad 直接关掉也不会丢）
+function momAuto() { if (momIdx >= 0 && hist.length - Math.max(momIdx, momSent) >= 2) momFlush(); }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') momFlush(); });
 window.addEventListener('pagehide', momFlush);
 $('#home').addEventListener('click', momFlush);
 let giftWant = false;
 async function doGift() { const lines = hist.filter(h => h.r === 'k');
   if (!lines.length) { bubble('先跟我说说话，再送给妈妈哦。'); return; }
-  busy = true; try { await api('/gift', { lines: hist }); momSent = hist.length; momSave(); await say('gift'); } catch (e) { bubble('网络好像不太好，再点一次💌试试。'); } busy = false; }
+  busy = true; let ok = false; try { const j = await api('/gift', { lines: hist }); ok = !!(j && j.ok); } catch (e) {} if (ok) { momSent = hist.length; momSave(); await say('gift'); } else bubble('哎呀，没送出去。等一下再点一次💌试试。'); busy = false; }
 // 正在说话/思考时点了也不丢：先记下来，说完马上送
 $('#gift').onclick = async () => { if (!AC) return; if (busy) { giftWant = true; $('#gift').classList.add('want'); return; } $('#gift').classList.remove('want'); await doGift(); if (!ended) setTalk(true); };
 
