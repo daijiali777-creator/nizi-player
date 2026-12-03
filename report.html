@@ -12,7 +12,7 @@ input,button{font:inherit;padding:10px 14px;border-radius:12px;border:1px solid 
 .muted{color:#888;font-size:14px}.k{color:#6c4cd6;font-weight:600}
 .pink{border-left:6px solid #ff7aa8}.big{font-size:19px;margin:4px 0}.ln{margin:6px 0;color:#444}.th{margin:8px 0}.th b{color:#6c4cd6}.say{margin-top:8px;background:#f3eeff;border-radius:12px;padding:8px 10px}
 .chips{display:flex;gap:8px;flex-wrap:wrap;margin:4px 0 6px}.chip{background:#fff;color:#6c4cd6;border:1px solid #d9d0ff;padding:6px 12px;font-size:15px}.chip.on{background:#6c4cd6;color:#fff}
-details summary{cursor:pointer;font-weight:600;color:#6c4cd6}details .row{padding:8px 0;border-top:1px solid #eee;cursor:pointer}img.draw{max-width:100%;border-radius:12px;margin-top:8px;display:block}
+details summary{cursor:pointer;font-weight:600;color:#6c4cd6}details .row{padding:8px 0;border-top:1px solid #eee;cursor:pointer}button.play{padding:2px 10px;margin-right:6px}img.draw{max-width:100%;border-radius:12px;margin-top:8px;display:block}
 </style></head><body>
 <h1>🌳 阳光树洞 · 家长报告</h1>
 <div id="login" class="card">输入家长密码：<input id="pin" type="password" inputmode="numeric" style="width:120px"> <button id="go">查看</button><div class="muted" id="err"></div></div>
@@ -35,15 +35,19 @@ async function load(pin) {
   const ds = [...new Set(j.days.map(x => x.d).concat((j.gifts || []).filter(g => g.confirmed).map(g => g.d)))].sort().reverse();
   render(ds.includes(today()) || !ds.length ? today() : ds[0], ds);
 }
+let RT = 0;
 function render(d, ds) {
+  const tok = ++RT;
   const j = J, items = (j.days.find(x => x.d === d) || { items: [] }).items, gifts = (j.gifts || []).filter(g => g.confirmed && g.d === d);
   const al = (j.alerts || []).filter(a => String(a.ts || '').startsWith(d));
   const old = {}; (j.gifts || []).filter(g => !g.confirmed).forEach(g => { const dd = String(g.ts || '').slice(0, 10); (old[dd] = old[dd] || new Set()); (g.lines || []).forEach(l => { const t = String(l.t || '').trim(); if (l.r === 'k' && t && !/Claude 的测试/.test(t)) old[dd].add(t); }); });
   let h = '<div class="chips">' + ds.slice(0, 7).map(x => `<button class="chip${x === d ? ' on' : ''}" data-d="${x}">${md(x)}</button>`).join('') + '</div>';
   al.forEach(a => h += `<div class="card red"><b>⚠️ 需要你先看</b><div>${esc(a.summary)}</div><div class="muted">${esc(a.ts)}</div></div>`);
   // ① 她想告诉你的事
-  h += `<h2>💌 她想告诉你的事</h2><div class="card pink"><div id="gS">${gifts.length ? '<span class="muted">正在整理…</span>' : old[d] && old[d].size ? '<span class="muted">' + md(d) + '有旧版自动存下的、她说给你的话，在下面「📦 以前自动存下的话」里。</span>' : '<span class="muted">' + md(d) + '她没有送悄悄话给你。</span>'}</div><div id="gI"></div>`;
+  h += `<h2>💌 她想告诉你的事</h2><div class="card pink"><div id="gS">${gifts.length ? '<span class="muted">正在整理…</span>' : old[d] && old[d].size ? '<span class="muted">正在整理…</span>' : '<span class="muted">' + md(d) + '她没有送悄悄话给你。</span>'}</div><div id="gI"></div>`;
   if (gifts.length) { const seen = new Set(), ls = []; gifts.forEach(g => (g.lines || []).forEach(l => { const t = String(l.t || '').trim(), k = t.replace(/[\s，。！？,.!?~…]/g, ''); if (k && !seen.has(k)) { seen.add(k); ls.push(t); } }));
+    const au = []; gifts.forEach(g => (g.lines || []).forEach((l, i) => { if (l.a) au.push({ t: String(l.t || ''), id: g.id, i }); }));
+    if (au.length) h += `<div style="margin-top:10px"><b>🔊 听她的原声</b>${au.map(x => `<div class="ln"><button class="play" data-id="${esc(x.id)}" data-i="${x.i}">▶</button> ${esc(x.t)}</div>`).join('')}</div>`;
     if (ls.length) h += `<details><summary>看没整理过的语音文字</summary>${ls.map(t => `<div class="ln">「${esc(t)}」</div>`).join('')}<div class="muted">语音转成的文字，可能有个别字听错。</div></details>`; }
   h += '</div>';
   // ② 今天她在想什么
@@ -55,20 +59,27 @@ function render(d, ds) {
   if (ds.length > 1) h += `<details class="card"><summary>📅 以前的日子</summary>${ds.filter(x => x !== d).map(x => { const it = (j.days.find(y => y.d === x) || { items: [] }).items, tp = [...new Set(it.map(i => (i.topic || '').trim()).filter(Boolean))].slice(0, 3); return `<div class="row" data-d="${x}"><b>${md(x)}</b> <span class="muted">${tp.length ? esc(tp.join('、')) : (j.gifts || []).some(g => g.confirmed && g.d === x) ? '送了悄悄话' : ''}</span> ›</div>`; }).join('')}</details>`;
   const oldDays = Object.keys(old).filter(x => old[x].size).sort().reverse();
   if (oldDays.length) h += `<details class="card"><summary>📦 以前自动存下的话（旧版，没经她确认）</summary>${oldDays.map(x => `<div class="muted" style="margin-top:8px">${md(x)}</div>` + [...old[x]].map(t => `<div class="ln">「${esc(t)}」</div>`).join('')).join('')}</details>`;
-  h += `<details class="card"><summary>🎙 给 Nizi 留一段悄悄话</summary><div class="muted">按住按钮说话，松开就录好了。Nizi 下次进树洞时，小宠物会先放给她听。</div>
+  h += `<details class="card" open><summary>🎙 给 Nizi 留一段悄悄话</summary><div class="muted">可以照着下面这句念，不喜欢就点「换一句」。按住按钮说话，松开就录好了，Nizi 下次进树洞会先听到你的原声。</div>
+  <div class="say" id="mlS" style="font-size:18px">正在想几句话…</div><button id="mlN" style="margin-top:6px">换一句</button><br>
   <button id="rec" style="margin-top:10px;font-size:20px;padding:14px 24px;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none">按住录音</button> <span id="recS" class="muted">${j.mom ? (j.mom.played ? '上一段（' + esc(j.mom.ts) + '）她已经听过了' : '已录好一段（' + esc(j.mom.ts) + '），她还没听') : ''}</span></details>`;
   h += `<details class="card"><summary>⚙️ 提醒邮件</summary><div class="muted">如果她说到不安全的事，会发邮件到 davinadnz@gmail.com。</div><button id="atest" style="margin-top:10px">发一封测试邮件</button> <span id="atS" class="muted"></span></details>`;
   document.getElementById('out').innerHTML = h;
   document.querySelectorAll('[data-d]').forEach(b => b.onclick = () => { render(b.dataset.d, ds); scrollTo(0, 0); });
   // 画
-  gifts.filter(g => g.img).forEach(async g => { try { const r = await api('/gimg?id=' + encodeURIComponent(g.id)); if (r.img) { const im = document.createElement('img'); im.src = 'data:image/jpeg;base64,' + r.img; im.className = 'draw'; document.getElementById('gI').appendChild(im); } } catch (e) {} });
+  gifts.filter(g => g.img).forEach(async g => { try { const r = await api('/gimg?id=' + encodeURIComponent(g.id)); if (r.img && tok === RT) { const im = document.createElement('img'); im.src = 'data:image/jpeg;base64,' + r.img; im.className = 'draw'; document.getElementById('gI').appendChild(im); } } catch (e) {} });
   // AI 合并的三块
-  if (items.length || gifts.length) (async () => { let g; try { let fr = ''; try { if (!localStorage.getItem('dg4:' + d)) { fr = '&new=1'; localStorage.setItem('dg4:' + d, '1'); } } catch (e) {} g = await api('/digest?d=' + d + fr); } catch (e) { g = { error: String(e && e.message || e) }; } const gS = document.getElementById('gS'), tS = document.getElementById('tS'); if (!gS) return;
-    if (!g || g.error) { if (gifts.length) gS.innerHTML = '<span class="muted">暂时整理不出来，点开下面看原话。</span>'; if (items.length) { const tp = [...new Set(items.map(i => (i.topic || '').trim()).filter(Boolean))]; tS.innerHTML = tp.length ? '主要说到：' + esc(tp.slice(0, 5).join('、')) : ''; } tS.insertAdjacentHTML('beforeend', '<div class="muted" style="margin-top:6px;font-size:12px">（AI 整理没成功：' + esc(String(g && g.error || '没有回应').slice(0, 160)) + '）</div>'); return; }
+  if (items.length || gifts.length) (async () => { let g; try { let fr = ''; try { if (!localStorage.getItem('dg4:' + d)) { fr = '&new=1'; localStorage.setItem('dg4:' + d, '1'); } } catch (e) {} g = await api('/digest?d=' + d + fr); } catch (e) { g = { error: String(e && e.message || e) }; } const gS = document.getElementById('gS'), tS = document.getElementById('tS'); if (!gS || tok !== RT) return;
+    if (!g || g.error) { if (!gifts.length && old[d] && old[d].size) gS.innerHTML = [...old[d]].slice(0, 12).map(t => `<div class="ln">「${esc(t)}」</div>`).join(''); if (gifts.length) gS.innerHTML = '<span class="muted">暂时整理不出来，点开下面看原话。</span>'; if (items.length) { const tp = [...new Set(items.map(i => (i.topic || '').trim()).filter(Boolean))]; tS.innerHTML = tp.length ? '主要说到：' + esc(tp.slice(0, 5).join('、')) : ''; } tS.insertAdjacentHTML('beforeend', '<div class="muted" style="margin-top:6px;font-size:12px">（AI 整理没成功：' + esc(String(g && g.error || '没有回应').slice(0, 160)) + '）</div>'); return; }
     if ((g.words || []).length && document.getElementById('wB')) { document.getElementById('wS').innerHTML = g.words.map(t => `<div class="ln">「${esc(t)}」</div>`).join(''); document.getElementById('wB').style.display = ''; }
-    if (gifts.length) gS.innerHTML = (g.gift || []).length ? g.gift.map(t => `<div class="big">「${esc(t)}」</div>`).join('') + '<div class="muted">她的原话，只去掉了语气词和重复。</div>' : (gifts.some(x => x.img) ? '<div class="big">她给你画了一幅画。</div>' : '<span class="muted">点开下面看她的原话。</span>');
+    const oldOnly = !gifts.length && old[d] && old[d].size;
+    if (gifts.length || oldOnly) gS.innerHTML = (g.gift || []).length ? g.gift.map(t => `<div class="big">「${esc(t)}」</div>`).join('') + '<div class="muted">' + (oldOnly ? '这是旧版自动存下的、她当时说给你的话，' : '她的原话，') + '只去掉了语气词和重复。</div>' : (gifts.some(x => x.img) ? '<div class="big">她给你画了一幅画。</div>' : '<span class="muted">点开下面看她的原话。</span>');
     if (items.length) tS.innerHTML = (g.think || []).length ? g.think.map(x => `<div class="th"><b>${esc(x.title)}</b><div>${esc(x.text)}</div></div>`).join('') : '<span class="muted">没有别的特别要说的。</span>';
     if (g.tip && (g.tip.action || g.tip.say)) { document.getElementById('tipBox').style.display = ''; document.getElementById('tip').innerHTML = `${esc(g.tip.action)}${g.tip.say ? `<div class="say">可以说：「${esc(g.tip.say)}」</div>` : ''}`; } })();
+  document.querySelectorAll('button.play').forEach(bt => bt.onclick = async () => { bt.textContent = '…'; try { const r = await api('/gaud?id=' + encodeURIComponent(bt.dataset.id) + '&i=' + bt.dataset.i); if (r.a) { const au = new Audio('data:audio/wav;base64,' + r.a); au.onended = () => bt.textContent = '▶'; await au.play(); bt.textContent = '🔊'; } else bt.textContent = '▶'; } catch (e) { bt.textContent = '▶'; } });
+  { let ML = [], mi = 0, seen = []; const mlS = document.getElementById('mlS'), mlN = document.getElementById('mlN');
+    const more = async () => { mlS.textContent = '正在想几句话…'; try { const r = await api('/momlines?d=' + d + '&avoid=' + encodeURIComponent(seen.slice(-10).join(' / '))); if (tok !== RT) return; ML = (r.lines || []).filter(Boolean); mi = 0; } catch (e) { ML = []; } show(); };
+    const show = () => { if (!ML.length) { mlS.textContent = '你今天想跟她说什么都可以，比如：「妈妈今天很想你，你想说什么妈妈都听。」'; return; } const t = ML[mi]; seen.push(t); mlS.textContent = '「' + t + '」'; };
+    mlN.onclick = () => { mi++; if (mi >= ML.length) more(); else show(); }; more(); }
   document.getElementById('atest').onclick = async () => { await api('/alerttest'); document.getElementById('atS').textContent = '已发送，几分钟内查收（也看看垃圾邮件）'; };
   let rec, ch = [], st, t0; const b = document.getElementById('rec'), S = document.getElementById('recS');
   b.addEventListener('contextmenu', e => e.preventDefault()); b.addEventListener('touchstart', e => e.preventDefault(), { passive: false });

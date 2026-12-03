@@ -165,7 +165,7 @@ async function recStop(e) {
     think(false);
     if (j.full) { ended = true; busy = false; await say('full'); return; }
     if (j.again) { await say('again'); }
-    else if (j.audio) { hist.push({ r: 'k', t: j.said }, { r: 'p', t: j.reply }); saveH(); momCheck(j.said); bubble(j.reply); await play(j.audio); momAuto(); }
+    else if (j.audio) { KAUD[j.said] = wav; hist.push({ r: 'k', t: j.said }, { r: 'p', t: j.reply }); saveH(); momCheck(j.said); bubble(j.reply); await play(j.audio); momAuto(); }
     else { bubble('哎呀，我卡住了一下，再说一次好吗？'); }
   } catch (err) { think(false); bubble('网络好像不太好，再试一次吧。'); }
   busy = false;
@@ -195,6 +195,7 @@ function momFlush() {
 function momAuto() {} // 2026-12-03 撤掉自动保存：只有她自己点 💌 才送给妈妈
 let giftWant = false, lastDraw = '', drawSent = false;
 // 2026-12-03 改成先让她自己选、再送：只送她点选的话（和画），宠物的回答、别的悄悄话都不送
+const KAUD = {};
 function openSend() {
   const mine = hist.slice(momSent).filter(h => h.r === 'k' && h.t && h.t !== '[drawing]').map(h => h.t).slice(-8);
   if (!mine.length && !(lastDraw && !drawSent)) { say('nogift'); return; }
@@ -206,7 +207,7 @@ function openSend() {
 }
 async function doGift(sel, img) {
   busy = true; let ok = false;
-  try { const j = await api('/gift', { lines: sel.map(t => ({ r: 'k', t })), img: img || '', confirmed: 1 }); ok = !!(j && j.ok); } catch (e) {}
+  try { const j = await api('/gift', { lines: sel.map(t => ({ r: 'k', t, a: KAUD[t] || '' })), img: img || '', confirmed: 1 }); ok = !!(j && j.ok); } catch (e) {}
   if (ok) { momSent = hist.length; momIdx = -1; if (img) drawSent = true; momSave(); await say('gift'); } else bubble('哎呀，没送出去。等一下再点一次💌试试。');
   busy = false;
 }
