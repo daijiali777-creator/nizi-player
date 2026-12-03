@@ -57,9 +57,12 @@ async function load(pin) {
   h += '</div>';
   h += '<h2>📝 每天聊了什么（概括）</h2>';
   j.days.forEach(d => { const seen = new Set(); h += `<div class="card"><div class="k">${d.d}</div><div style="background:#f3eeff;border-radius:12px;padding:8px 10px;margin:6px 0 8px;font-size:16px">🧸 ${dayPlain(d, j.alerts, false)}</div>`; d.items.forEach(i => { const key = i.summary; if (seen.has(key)) return; seen.add(key); h += `<div class="${i.risk === 'yellow' ? 'yellow' : ''}" style="padding-left:8px;margin:4px 0">${EMO[i.mood] || ''} <span class="muted">${esc(i.ts.slice(-5))} · ${esc(i.topic)}</span><br>${esc(i.summary)}</div>`; }); h += '</div>'; });
-  if (j.gifts.length) { h += '<h2>💌 她送给你的悄悄话</h2>'; j.gifts.slice().reverse().forEach(g => { h += `<div class="card"><div class="muted">${esc(g.ts)}</div>`; g.lines.forEach(l => h += `<div>${l.r === 'k' ? '<b>Nizi：</b>' : '<span class="muted">宠物：</span>'}${esc(l.t)}</div>`); h += '</div>'; }); }
   if (!j.days.length) h += '<div class="card muted">还没有对话记录。</div>';
-  h = `<h2>🧸 大白话总结</h2><div class="card" style="border-left:6px solid #6c4cd6">${plain(j)}</div><h2>💡 可以对 Nizi 说的话</h2><div class="card"><div id="sug" class="muted">正在想…</div><button id="sugN" style="margin-top:10px">换一批</button></div>
+  // 悄悄话放最上面：妈妈一打开就能看到（0 条也写出来）
+  let gh = `<h2>💌 她送给你的悄悄话（${(j.gifts || []).length} 条）</h2>`;
+  if (!(j.gifts || []).length) gh += '<div class="card muted">还没有收到她送来的悄悄话。</div>';
+  (j.gifts || []).slice().reverse().forEach(g => { gh += `<div class="card" style="border-left:6px solid #ff7aa8"><div class="muted">${esc(g.ts)}</div>`; (g.lines || []).forEach(l => gh += `<div>${l.r === 'k' ? '<b>Nizi：</b>' : '<span class="muted">宠物：</span>'}${esc(l.t)}</div>`); gh += '</div>'; });
+  h = gh + `<h2>🧸 大白话总结</h2><div class="card" style="border-left:6px solid #6c4cd6">${plain(j)}</div><h2>💡 可以对 Nizi 说的话</h2><div class="card"><div id="sug" class="muted">正在想…</div><button id="sugN" style="margin-top:10px">换一批</button></div>
   <h2>🎙 给 Nizi 留一段悄悄话</h2><div class="card"><div class="muted">按住按钮说话，松开就录好了。Nizi 下次进树洞时，小鸭会先放给她听。</div>
   <button id="rec" style="margin-top:10px;font-size:20px;padding:14px 24px;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none">按住录音</button> <span id="recS" class="muted">${j.mom ? (j.mom.played ? '上一段（' + esc(j.mom.ts) + '）她已经听过了' : '已录好一段（' + esc(j.mom.ts) + '），她还没听') : ''}</span></div>` + h +
   `<h2>📧 提醒邮件</h2><div class="card"><div class="muted">如果她说到不安全的事，会发邮件到 davinadnz@gmail.com。</div><button id="atest" style="margin-top:10px">发一封测试邮件</button> <span id="atS" class="muted"></span></div>`;
