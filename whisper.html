@@ -38,6 +38,16 @@ body{font:20px/1.5 -apple-system,"PingFang SC",sans-serif;color:#fff;background:
 #hint{position:fixed;left:0;right:0;bottom:calc(5vh + 160px);text-align:center;font-size:17px;color:#e9e3ff;opacity:.85}
 #go{position:fixed;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;background:#121233cc}
 #go button{border:0;font:inherit;font-size:30px;font-weight:800;color:#3a2d5c;background:#ffe9a8;border-radius:32px;padding:22px 44px;box-shadow:0 8px 0 #d6b45a}
+#sendBox{position:fixed;inset:0;z-index:16;background:#1d1b4aee;display:none;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:20px;box-sizing:border-box}
+#sendBox h3{color:#fff;margin:0;font-size:24px;text-align:center}
+#sendList{display:flex;flex-direction:column;gap:10px;width:min(560px,92vw);max-height:52vh;overflow:auto}
+#sendList .ln{background:#fff6dc;color:#3a2d5c;border-radius:16px;padding:12px 14px 12px 46px;font-size:20px;position:relative;border:3px solid transparent;text-align:left}
+#sendList .ln::before{content:'';position:absolute;left:12px;top:50%;width:22px;height:22px;margin-top:-11px;border-radius:50%;border:3px solid #c9b88a;background:#fff}
+#sendList .ln.on{border-color:#ff7aa8}#sendList .ln.on::before{background:#ff7aa8;border-color:#ff7aa8}
+#sendList img{max-width:100%;max-height:150px;border-radius:10px;display:block}
+#sendBox .row{display:flex;gap:16px}
+#sendBox .row button{border:0;font:inherit;font-size:22px;font-weight:800;border-radius:20px;padding:10px 26px;color:#3a2d5c;background:#fff6dc;box-shadow:0 5px 0 #d8c48f}
+#sendBox .row .ok{background:#ff7aa8;color:#fff;box-shadow:0 5px 0 #c2185b}
 #drawBox{position:fixed;inset:0;z-index:15;background:#1d1b4aee;display:none;flex-direction:column;align-items:center;justify-content:center;gap:14px}
 #cv{background:#fff;border-radius:20px;touch-action:none;width:min(90vw,700px);height:min(60vh,520px)}
 #pal{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
@@ -54,6 +64,7 @@ body{font:20px/1.5 -apple-system,"PingFang SC",sans-serif;color:#fff;background:
 <div id="hint">按住粉色按钮说话，说完松开</div>
 <button id="talk" class="off" oncontextmenu="return false"><svg viewBox="0 0 24 24" fill="#fff"><rect x="8.5" y="2" width="7" height="12" rx="3.5"/><path d="M5 11a7 7 0 0 0 14 0" stroke="#fff" stroke-width="2" fill="none" stroke-linecap="round"/><path d="M12 18v3" stroke="#fff" stroke-width="2" stroke-linecap="round"/></svg><span id="tl">按住说话</span></button>
 <div id="go"><button id="goB">🌙 进入树洞</button></div>
+<div id="sendBox"><h3>💌 选一选：哪些要送给妈妈？</h3><div id="sendList"></div><div class="row"><button id="sNo">先不送</button><button class="ok" id="sOk">送给妈妈</button></div></div>
 <div id="drawBox"><canvas id="cv"></canvas><div id="pal"></div><div class="row"><button id="dClear">重画</button><button id="dCancel">不画了</button><button class="ok" id="dOk">给宠物看</button></div></div>
 <script>
 const Q = new URLSearchParams(location.search), $ = s => document.querySelector(s);
@@ -91,7 +102,7 @@ const FIX = {
   help: '我想请你帮个忙。我家来了一只小小的新宠物，大家都围着它转，我心里有点酸酸的。你能教教我吗？',
   night: '睡觉前，我们说一会儿悄悄话吧。今天最开心的一件事是什么呀？', again: '嗯？我刚刚没听清，你可以再说一次吗？',
   bye: '今天的悄悄话时间到啦。谢谢你跟我说这么多，我好开心！我们明天见哦。', full: '今天我们已经聊了好多啦，我要去休息一下咯，明天再来找我吧！',
-  gift: '好的，我已经帮你把这些话送给妈妈啦！', mom: '嘘，妈妈给你留了一段悄悄话哦，我们一起听吧！', draw: '哇，你画了一幅画！可以讲给我听听吗？' };
+  gift: '好的，我已经帮你送给妈妈啦！', pick: '你想把哪些送给妈妈呀？点一点选好，再按送给妈妈。只有你选的才会送哦。', nogift: '先跟我说说话，或者画一幅画，再送给妈妈哦。', nosend: '好的，那就先不送，我们继续聊。', mom: '嘘，妈妈给你留了一段悄悄话哦，我们一起听吧！', draw: '哇，你画了一幅画！可以讲给我听听吗？' };
 async function say(key) { const t = typeof FIX[key] === 'function' ? FIX[key]() : FIX[key]; bubble(t); try { const j = await api('/say', { text: t }); if (j.audio) await play(j.audio); } catch (e) {} }
 function think(on) { $('#pet').classList.toggle('think', on); }
 function setTalk(on) { $('#talk').classList.toggle('off', !on); }
@@ -159,7 +170,7 @@ async function recStop(e) {
   } catch (err) { think(false); bubble('网络好像不太好，再试一次吧。'); }
   busy = false;
   try { sessionStorage.setItem('nzt', Date.now()); } catch (e) {}
-  if (giftWant) { giftWant = false; $('#gift').classList.remove('want'); await doGift(); }
+  if (giftWant) { giftWant = false; $('#gift').classList.remove('want'); openSend(); }
   setTalk(true);
 }
 const T = $('#talk');
@@ -173,7 +184,7 @@ const MOMRE = /^\s*(亲爱的)?(妈妈|妈咪)[，,！!。\s]|tell (my )?(mom|mo
 let momIdx = -1, momSent = 0;
 try { const o = JSON.parse(sessionStorage.getItem('nzmom') || '{}'); if (o.t) { momIdx = o.i ?? -1; momSent = o.s || 0; } } catch (e) {}
 const momSave = () => { try { sessionStorage.setItem('nzmom', JSON.stringify({ t: 1, i: momIdx, s: momSent })) } catch (e) {} };
-function momCheck(t) { if (momIdx < 0 && MOMRE.test(String(t || ''))) { momIdx = Math.max(0, hist.length - 2); momSave(); } }
+function momCheck(t) { if (momIdx < 0 && MOMRE.test(String(t || ''))) { momIdx = Math.max(0, hist.length - 2); momSave(); } if (momIdx >= 0) $('#gift').classList.add('want'); }
 function momFlush() {
   if (momIdx < 0 || !K) return; const from = Math.max(momIdx, momSent), lines = hist.slice(from);
   if (!lines.some(h => h.r === 'k' && h.t)) return;
@@ -182,12 +193,31 @@ function momFlush() {
 }
 // 说到要给妈妈的话以后，每说一句就马上存一次（iPad 直接关掉也不会丢）
 function momAuto() {} // 2026-12-03 撤掉自动保存：只有她自己点 💌 才送给妈妈
-let giftWant = false;
-async function doGift() { const lines = hist.filter(h => h.r === 'k');
-  if (!lines.length) { bubble('先跟我说说话，再送给妈妈哦。'); return; }
-  busy = true; let ok = false; try { const j = await api('/gift', { lines: hist }); ok = !!(j && j.ok); } catch (e) {} if (ok) { momSent = hist.length; momSave(); await say('gift'); } else bubble('哎呀，没送出去。等一下再点一次💌试试。'); busy = false; }
-// 正在说话/思考时点了也不丢：先记下来，说完马上送
-$('#gift').onclick = async () => { if (!AC) return; if (busy) { giftWant = true; $('#gift').classList.add('want'); return; } $('#gift').classList.remove('want'); await doGift(); if (!ended) setTalk(true); };
+let giftWant = false, lastDraw = '', drawSent = false;
+// 2026-12-03 改成先让她自己选、再送：只送她点选的话（和画），宠物的回答、别的悄悄话都不送
+function openSend() {
+  const mine = hist.slice(momSent).filter(h => h.r === 'k' && h.t && h.t !== '[drawing]').map(h => h.t).slice(-8);
+  if (!mine.length && !(lastDraw && !drawSent)) { say('nogift'); return; }
+  const pre = momIdx >= 0 ? hist.slice(Math.max(momIdx, momSent)).filter(h => h.r === 'k').map(h => h.t) : mine.slice(-2);
+  const L = $('#sendList'); L.innerHTML = '';
+  mine.forEach(t => { const b = document.createElement('button'); b.className = 'ln' + (pre.includes(t) ? ' on' : ''); b.textContent = t; b.dataset.t = t; b.onclick = () => b.classList.toggle('on'); L.appendChild(b); });
+  if (lastDraw && !drawSent) { const b = document.createElement('button'); b.className = 'ln on'; b.dataset.img = '1'; const im = document.createElement('img'); im.src = 'data:image/jpeg;base64,' + lastDraw; b.appendChild(im); b.onclick = () => b.classList.toggle('on'); L.appendChild(b); }
+  $('#sendBox').style.display = 'flex'; say('pick');
+}
+async function doGift(sel, img) {
+  busy = true; let ok = false;
+  try { const j = await api('/gift', { lines: sel.map(t => ({ r: 'k', t })), img: img || '', confirmed: 1 }); ok = !!(j && j.ok); } catch (e) {}
+  if (ok) { momSent = hist.length; momIdx = -1; if (img) drawSent = true; momSave(); await say('gift'); } else bubble('哎呀，没送出去。等一下再点一次💌试试。');
+  busy = false;
+}
+$('#sNo').onclick = () => { $('#sendBox').style.display = 'none'; say('nosend'); };
+$('#sOk').onclick = async () => {
+  const on = [...document.querySelectorAll('#sendList .ln.on')], sel = on.filter(b => b.dataset.t).map(b => b.dataset.t), img = on.some(b => b.dataset.img) ? lastDraw : '';
+  if (!sel.length && !img) { bubble('先点一点，选好要送的话哦。'); return; }
+  $('#sendBox').style.display = 'none'; await doGift(sel, img); if (!ended) setTalk(true);
+};
+// 正在说话/思考时点了也不丢：先记下来，说完马上让她选
+$('#gift').onclick = () => { if (!AC) return; if (busy) { giftWant = true; $('#gift').classList.add('want'); return; } $('#gift').classList.remove('want'); openSend(); };
 
 // ===== 画心情 =====
 const COLS = ['#ff4f6d', '#ff9f43', '#ffd93d', '#6bcB77', '#4d96ff', '#9b5de5', '#8d6e63', '#3a2d5c', '#ffb3c7'];
@@ -203,7 +233,7 @@ $('#dClear').onclick = cvInit; $('#dCancel').onclick = () => $('#drawBox').style
 $('#dOk').onclick = async () => {
   if (!drew) return; $('#drawBox').style.display = 'none';
   const sm = document.createElement('canvas'); sm.width = 600; sm.height = Math.round(600 * cv.height / cv.width); sm.getContext('2d').drawImage(cv, 0, 0, sm.width, sm.height);
-  const img = sm.toDataURL('image/png').split(',')[1];
+  const img = sm.toDataURL('image/png').split(',')[1]; lastDraw = sm.toDataURL('image/jpeg', 0.85).split(',')[1]; drawSent = false;
   busy = true; setTalk(false); think(true);
   try { const j = await api('/draw', { img, hist }); think(false); if (j.audio) { hist.push({ r: 'k', t: j.said }, { r: 'p', t: j.reply }); saveH(); bubble(j.reply); await play(j.audio); } } catch (e) { think(false); }
   busy = false; if (!ended) setTalk(true);
