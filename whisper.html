@@ -152,7 +152,7 @@ async function recStop(e) {
   try {
     const j = await api('/chat', { audio: wav, hist, mode: MODE });
     think(false);
-    if (j.full) { ended = true; momFlush(); busy = false; await say('full'); return; }
+    if (j.full) { ended = true; busy = false; await say('full'); return; }
     if (j.again) { await say('again'); }
     else if (j.audio) { hist.push({ r: 'k', t: j.said }, { r: 'p', t: j.reply }); saveH(); momCheck(j.said); bubble(j.reply); await play(j.audio); momAuto(); }
     else { bubble('哎呀，我卡住了一下，再说一次好吗？'); }
@@ -181,10 +181,7 @@ function momFlush() {
   try { fetch(W + '/gift?p=' + encodeURIComponent(PET), { method: 'POST', keepalive: true, headers: { 'X-K': K, 'Content-Type': 'application/json' }, body: JSON.stringify({ voice: VOICE, lines }) }).catch(() => {}); } catch (e) {}
 }
 // 说到要给妈妈的话以后，每说一句就马上存一次（iPad 直接关掉也不会丢）
-function momAuto() { if (momIdx >= 0 && hist.length - Math.max(momIdx, momSent) >= 2) momFlush(); }
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') momFlush(); });
-window.addEventListener('pagehide', momFlush);
-$('#home').addEventListener('click', momFlush);
+function momAuto() {} // 2026-12-03 撤掉自动保存：只有她自己点 💌 才送给妈妈
 let giftWant = false;
 async function doGift() { const lines = hist.filter(h => h.r === 'k');
   if (!lines.length) { bubble('先跟我说说话，再送给妈妈哦。'); return; }
