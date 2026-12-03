@@ -48,7 +48,7 @@ function render(d, ds) {
   h += '</div>';
   // ② 今天她在想什么
   const o = items.slice().sort((a, b) => a.ts < b.ts ? -1 : 1), mins = o.length > 1 ? Math.max(1, Math.round((new Date('2000-01-01T' + o[o.length - 1].ts.slice(-5)) - new Date('2000-01-01T' + o[0].ts.slice(-5))) / 6e4)) : 0;
-  h += `<h2>🧸 ${md(d)}她在想什么</h2><div class="card"><div id="tS">${items.length ? '<span class="muted">正在整理…</span>' : '<span class="muted">' + md(d) + '她没有去树洞说话。</span>'}</div>${items.length ? `<div class="muted" style="margin-top:6px">${o[0].ts.slice(-5)} 起，${mins ? '约 ' + mins + ' 分钟，' : ''}聊了 ${items.length} 次</div>` : ''}</div>`;
+  h += `<h2>🧸 ${md(d)}她在想什么</h2><div class="card"><div id="tS">${items.length ? '<span class="muted">正在整理…</span>' : '<span class="muted">' + md(d) + '她没有去树洞说话。</span>'}</div>${items.length ? `<div class="muted" style="margin-top:6px">${o[0].ts.slice(-5)} 起，${mins ? '约 ' + mins + ' 分钟，' : ''}聊了 ${items.length} 次</div>` : ''}${items.length ? (() => { const rows = []; o.forEach(i => { const t = String(i.summary || '').trim(); if (!t) return; const last = rows[rows.length - 1]; if (last && last.t === t) last.n++; else rows.push({ ts: String(i.ts || '').slice(-5), tp: String(i.topic || '').trim(), t, n: 1 }); }); return rows.length ? `<details open style="margin-top:10px"><summary>📝 每一次聊了什么（按时间）</summary>${rows.map(r => `<div class="ln"><span class="muted">${esc(r.ts)}${r.tp ? ' · ' + esc(r.tp) : ''}</span><br>${esc(r.t)}${r.n > 1 ? ' <span class="muted">（连着说了 ' + r.n + ' 次）</span>' : ''}</div>`).join('')}<div class="muted">这是小宠物每次聊完记下的要点，不是她的原话。</div></details>` : ''; })() : ''}</div>`;
   // ③ 你可以这样开口
   h += `<div id="tipBox" style="display:none"><h2>💡 你可以这样开口</h2><div class="card"><div id="tip"></div></div></div>`;
   // 收起来的
@@ -63,7 +63,7 @@ function render(d, ds) {
   // 画
   gifts.filter(g => g.img).forEach(async g => { try { const r = await api('/gimg?id=' + encodeURIComponent(g.id)); if (r.img) { const im = document.createElement('img'); im.src = 'data:image/jpeg;base64,' + r.img; im.className = 'draw'; document.getElementById('gI').appendChild(im); } } catch (e) {} });
   // AI 合并的三块
-  if (items.length || gifts.length) (async () => { let g; try { g = await api('/digest?d=' + d); } catch (e) {} const gS = document.getElementById('gS'), tS = document.getElementById('tS'); if (!gS) return;
+  if (items.length || gifts.length) (async () => { let g; try { let fr = ''; try { if (!localStorage.getItem('dg2:' + d)) { fr = '&new=1'; localStorage.setItem('dg2:' + d, '1'); } } catch (e) {} g = await api('/digest?d=' + d + fr); } catch (e) {} const gS = document.getElementById('gS'), tS = document.getElementById('tS'); if (!gS) return;
     if (!g || g.error) { if (gifts.length) gS.innerHTML = '<span class="muted">暂时整理不出来，点开下面看原话。</span>'; if (items.length) { const tp = [...new Set(items.map(i => (i.topic || '').trim()).filter(Boolean))]; tS.innerHTML = tp.length ? '主要说到：' + esc(tp.slice(0, 5).join('、')) : ''; } return; }
     if (gifts.length) gS.innerHTML = (g.gift || []).length ? g.gift.map(t => `<div class="big">${esc(t)}</div>`).join('') : (gifts.some(x => x.img) ? '<div class="big">她给你画了一幅画。</div>' : '<span class="muted">点开下面看她的原话。</span>');
     if (items.length) tS.innerHTML = (g.think || []).length ? g.think.map(x => `<div class="th"><b>${esc(x.title)}</b><div>${esc(x.text)}</div></div>`).join('') : '<span class="muted">没有别的特别要说的。</span>';
